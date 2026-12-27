@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ponte Math &amp; CS</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #f4f7fb; color: #14213d; }
+    header { background: #14213d; color: #fff; padding: 14px 20px; }
+    main { max-width: 860px; margin: 18px auto; padding: 0 16px 40px; }
+    .cartao { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 14px; box-shadow: 0 2px 5px rgba(0,0,0,0.06); }
+    label { display: block; font-weight: 600; margin-top: 8px; font-size: 0.9rem; }
+    input, textarea { width: 100%; padding: 8px; margin-top: 4px; border: 1px solid #cbd5e1; border-radius: 6px; }
+    button { margin-top: 10px; background: #1d4ed8; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Ponte Math &amp; CS</h1>
+    <p>Matemática (6.º ano), Scratch e desafios Bebras · Lotes globais e objetivos</p>
+  </header>
+
+  <main>
+    <div class="cartao">
+      <h2>Registar Mentor</h2>
+      <label>Nome ou alcunha</label>
+      <input id="mNome" placeholder="Ex.: Ana" />
+      <label>Tópicos (separados por vírgula)</label>
+      <input id="mTopicos" value="Frações e decimais, Scratch, Desafios Bebras" />
+      <label>Horários (separados por vírgula)</label>
+      <input id="mSlots" value="qua-16h, sex-15h" />
+      <label>Horas de experiência</label>
+      <input id="mHoras" type="number" value="3" min="0" step="0.5" />
+      <label>Máximo de pares ativos</label>
+      <input id="mMax" type="number" value="2" min="1" />
+      <button onclick="criarMentor()">Guardar Mentor</button>
+    </div>
+
+    <div class="cartao">
+      <h2>Submeter Pedido (Aprendiz)</h2>
+      <label>Nome ou alcunha</label>
+      <input id="pAprendiz" placeholder="Ex.: Rui" />
+      <label>Tópicos pretendidos (separados por vírgula)</label>
+      <input id="pTopicos" value="Frações e decimais, Desafios Bebras" />
+      <label>Horários possíveis (separados por vírgula)</label>
+      <input id="pSlots" value="qua-16h" />
+      <label>Objetivos da sessão (um por linha)</label>
+      <textarea id="pObjetivos" rows="2">Resolver 3 exercícios de frações
+Completar 1 desafio estilo Bebras</textarea>
+      <button onclick="criarPedido()">Enviar Pedido</button>
+    </div>
+
+    <div class="cartao">
+      <h2>Lote Global e Métricas</h2>
+      <button onclick="correrLote()">Executar Lote Agora</button>
+      <p id="aviso"></p>
+      <div id="painel"></div>
+    </div>
+  </main>
+
+  <script>
+    const lista = (texto) => texto.split(",").map(s => s.trim()).filter(Boolean);
+
+    async function carregarEstado() {
+      const r = await fetch("/estado");
+      const d = await r.json();
+      const painel = document.getElementById("painel");
+      painel.innerHTML = `
+        <p><strong>Pesos ativos:</strong> ${d.pesosAtivos.versao} · Mentores: ${d.mentores.length} · Pedidos: ${d.pedidos.length}</p>
+        <h3>Sessões e Objetivos</h3>
+        ${d.sessoes.map(s => `
+          <div style="border-top:1px solid #e2e8f0; padding-top:8px; margin-top:8px;">
+            <strong>${s.id}</strong> — Mentor: ${s.mentor_id} | Aprendiz: ${s.aprendiz_id} | Slot: ${s.slot} (peso ${s.peso.toFixed(2)})
+            <ul>
+              ${s.objetivos.map(o => `
+                <li>
+                  <label style="display:inline; font-weight:400;">
+                    <input type="checkbox" style="width:auto;" ${o.feito ? "checked" : ""} onchange="alternarObjetivo(${o.id}, this.checked)" />
+                    ${o.texto}
+                  </label>
+                </li>
+              `).join("")}
+            </ul>
+          </div>
+        `).join("") || "<p>Ainda sem sessões emparelhadas.</p>"}
+        <h3>Taxa de Conclusão por Versão de Pesos</h3>
+        <pre>${JSON.stringify(d.metricas, null, 2)}</pre>
+      `;
+    }
+
+    async function criarMentor() {
+      await fetch("/mentores", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nome: document.getElementById("mNome").value || "Mentor",
+          topicos: lista(document.getElementById("mTopicos").value),
+          slots: lista(document.getElementById("mSlots").value),
+          horasExperiencia: Number(document.getElementById("mHoras").value),
+          maxPairs: Number(document.getElementById("mMax").value)
+        })
+      });
+      carregarEstado();
+    }
+
+    async function criarPedido() {
+      await fetch("/pedidos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          aprendizId: document.getElementById("pAprendiz").value || "Aprendiz",
+          topicos: lista(document.getElementById("pTopicos").value),
+          slotsDesejados: lista(document.getElementById("pSlots").value),
+          objetivosTexto: document.getElementById("pObjetivos").value.split("\n")
+        })
+      });
+      carregarEstado();
+    }
+
+    async function correrLote() {
+      const r = await fetch("/lotes/executar", { method: "POST" });
+      const res = await r.json();
+      document.getElementById("aviso").textContent =
+        `Lote ${res.versaoPesos}: ${res.confirmados.length} sessão(ões) confirmada(s).`;
+      carregarEstado();
+    }
+
+    async function alternarObjetivo(id, feito) {
+      await fetch("/objetivos", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, feito })
+      });
+      carregarEstado();
+    }
+
+    carregarEstado();
+  </script>
+</body>
+</html>
